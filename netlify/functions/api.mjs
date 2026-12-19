@@ -4,9 +4,9 @@ import { getStore } from "@netlify/blobs";
 const ADMIN_KEY = process.env.ADMIN_KEY || "change-me";
 const CONFIG = {
   title: "Meals for Becca, Sam, Zevi, and Talia",
-  subtitle: "Tap an open day to claim it. No account, no fuss — thank you!",
+  subtitle: "Thank you so much for your desire to nourish us as we settle into being a family of four! We are so appreciative of our amazing community. Tap an open day to claim it — no account, no fuss.",
   infoHtml:
-    "<b>Drop-off:</b> 5:30–6:30pm. Text Sam when you're on your way and leave it at the front door — no need to come in (newborn germs!).<br>" +
+    "<b>Drop-off:</b> 5:30–6:30pm. Text Sam when you're on your way and leave it at the front door — no need to come in.<br>" +
     "<b>Please note:</b> no peanuts, no crab. Everything else is welcome.<br>" +
     "We'll email you a reminder the evening before and the morning of.",
   start: "2026-12-19",
