@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Meal Calendar</title>
+<style>
+  :root{
+    --bg:#faf7f2; --card:#ffffff; --ink:#2b2620; --muted:#8a7f72;
+    --accent:#c96f4a; --accent-soft:#f7e3d8; --claimed:#e8f0e4; --claimed-ink:#3d5a34;
+    --border:#e7ded2; --radius:14px;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+  .wrap{max-width:760px;margin:0 auto;padding:20px 14px 60px}
+  h1{font-size:26px;margin:8px 0 4px}
+  .sub{color:var(--muted);margin:0 0 14px;line-height:1.45}
+  .info{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;margin-bottom:20px;line-height:1.55;font-size:15px}
+  .info b{color:var(--accent)}
+  h2{font-size:18px;margin:26px 0 10px}
+  .grid{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+  .dow{font-size:11px;color:var(--muted);text-align:center;padding:2px 0;text-transform:uppercase;letter-spacing:.05em}
+  .day{border:1px solid var(--border);border-radius:10px;background:var(--card);min-height:74px;padding:6px;position:relative}
+  .day .num{font-size:13px;font-weight:600}
+  .day.open{cursor:pointer}
+  .day.open:hover{border-color:var(--accent);background:#fff8f3}
+  .day .open-label{font-size:11px;color:var(--accent);font-weight:600;margin-top:14px}
+  .day.claimed{background:var(--claimed);border-color:#cfe0c6;cursor:pointer}
+  .day.claimed .who{font-size:12px;font-weight:700;color:var(--claimed-ink);margin-top:4px;line-height:1.25;word-break:break-word}
+  .day.claimed .what{font-size:11px;color:#5b7350;line-height:1.3;word-break:break-word}
+  .day.off{background:#f1ece4;color:#b6ab9c}
+  .day.off .num{font-weight:400}
+  .day.today{outline:2px solid var(--accent);outline-offset:-2px}
+  .legend{display:flex;gap:16px;font-size:13px;color:var(--muted);margin:4px 0 6px;flex-wrap:wrap}
+  .legend span::before{content:"";display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:5px;vertical-align:-1px;border:1px solid var(--border)}
+  .legend .l-open::before{background:#fff}
+  .legend .l-claimed::before{background:var(--claimed)}
+  .legend .l-off::before{background:#f1ece4}
+  .overlay{position:fixed;inset:0;background:rgba(43,38,32,.45);display:none;align-items:flex-end;justify-content:center;z-index:10}
+  .overlay.show{display:flex}
+  .sheet{background:#fff;width:100%;max-width:480px;border-radius:18px 18px 0 0;padding:22px 20px 30px;max-height:92vh;overflow:auto}
+  @media(min-width:560px){.overlay{align-items:center}.sheet{border-radius:18px}}
+  .sheet h3{margin:0 0 2px;font-size:19px}
+  .sheet .date{color:var(--muted);margin:0 0 16px}
+  label{display:block;font-size:13px;font-weight:600;margin:14px 0 5px}
+  input,textarea{width:100%;padding:11px 12px;border:1px solid var(--border);border-radius:10px;font-size:16px;font-family:inherit;background:#fff}
+  textarea{resize:vertical;min-height:64px}
+  .btn{display:block;width:100%;padding:14px;border:0;border-radius:12px;background:var(--accent);color:#fff;font-size:16px;font-weight:700;cursor:pointer;margin-top:20px}
+  .btn:disabled{opacity:.55}
+  .btn.ghost{background:#fff;color:var(--muted);border:1px solid var(--border);margin-top:10px}
+  .btn.danger{background:#fff;color:#b3402e;border:1px solid #ecc9c2;margin-top:10px}
+  .err{color:#b3402e;font-size:14px;margin-top:12px;display:none}
+  .detail{font-size:15px;line-height:1.6}
+  .detail .k{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.05em;margin-top:12px}
+  .foot{color:var(--muted);font-size:13px;text-align:center;margin-top:34px;line-height:1.5}
+  .loading{text-align:center;color:var(--muted);padding:40px 0}
+  @media(max-width:520px){.day{min-height:62px;padding:5px}.day .open-label{margin-top:8px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1 id="title">Meal Calendar</h1>
+  <p class="sub" id="subtitle"></p>
+  <div class="info" id="info"></div>
+  <div class="legend">
+    <span class="l-open">Open — tap to claim</span>
+    <span class="l-claimed">Covered</span>
+    <span class="l-off">Not needed</span>
+  </div>
+  <div id="cal"><div class="loading">Loading calendar…</div></div>
+  <p class="foot">Thank you for feeding us. Truly.</p>
+</div>
+
+<div class="overlay" id="overlay">
+  <div class="sheet" id="sheet"></div>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+let STATE = null;
+const ADMIN = new URLSearchParams(location.search).get('admin') || '';
+const myToken = () => {
+  let t = localStorage.getItem('meal-token');
+  if (!t) { t = Math.random().toString(36).slice(2) + Date.now().toString(36); localStorage.setItem('meal-token', t); }
+  return t;
+};
+
+async function load() {
+  const q = new URLSearchParams({ token: myToken() });
+  if (ADMIN) q.set('admin', ADMIN);
+  const r = await fetch('/api/state?' + q);
+  STATE = await r.json();
+  render();
+}
+
+function fmtDate(iso) {
+  const d = new Date(iso + 'T12:00:00');
+  return d.toLocaleDateString(undefined, { weekday:'long', month:'long', day:'numeric' });
+}
+function isoOf(y, m, d) {
+  return y + '-' + String(m+1).padStart(2,'0') + '-' + String(d).padStart(2,'0');
+}
+
+function render() {
+  const c = STATE.config;
+  document.title = c.title;
+  $('#title').textContent = c.title;
+  $('#subtitle').textContent = c.subtitle || '';
+  $('#info').innerHTML = c.infoHtml || '';
+  $('#info').style.display = c.infoHtml ? '' : 'none';
+
+  const start = new Date(c.start + 'T12:00:00');
+  const end = new Date(c.end + 'T12:00:00');
+  const todayIso = isoOf(new Date().getFullYear(), new Date().getMonth(), new Date().getDate());
+  const cal = $('#cal');
+  cal.innerHTML = '';
+
+  let y = start.getFullYear(), m = start.getMonth();
+  while (y < end.getFullYear() || (y === end.getFullYear() && m <= end.getMonth())) {
+    const h = document.createElement('h2');
+    h.textContent = new Date(y, m, 1).toLocaleDateString(undefined, { month:'long', year:'numeric' });
+    cal.appendChild(h);
+    const grid = document.createElement('div');
+    grid.className = 'grid';
+    ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].forEach(d => {
+      const el = document.createElement('div'); el.className = 'dow'; el.textContent = d; grid.appendChild(el);
+    });
+    const firstDow = new Date(y, m, 1).getDay();
+    const daysInMonth = new Date(y, m+1, 0).getDate();
+    for (let i = 0; i < firstDow; i++) grid.appendChild(document.createElement('div'));
+    for (let d = 1; d <= daysInMonth; d++) {
+      const iso = isoOf(y, m, d);
+      const cell = document.createElement('div');
+      const claim = STATE.claims[iso];
+      const inRange = iso >= c.start && iso <= c.end;
+      const blocked = (c.blocked || []).includes(iso);
+      const past = iso < todayIso;
+      let cls = 'day';
+      if (claim) cls += ' claimed';
+      else if (inRange && !blocked && !past) cls += ' open';
+      else cls += ' off';
+      if (iso === todayIso) cls += ' today';
+      cell.className = cls;
+      let inner = '<div class="num">' + d + '</div>';
+      if (claim) inner += ADMIN ? '<div class="who"></div><div class="what"></div>' : '<div class="who">Taken</div>';
+      else if (cls.includes('open')) inner += '<div class="open-label">Open</div>';
+      cell.innerHTML = inner;
+      if (claim && ADMIN) {
+        cell.querySelector('.who').textContent = claim.name;
+        cell.querySelector('.what').textContent = claim.meal || '';
+      }
+      if (cls.includes('open') || claim || ADMIN) {
+        cell.addEventListener('click', () => openDay(iso));
+      }
+      grid.appendChild(cell);
+    }
+    cal.appendChild(grid);
+    m++; if (m > 11) { m = 0; y++; }
+  }
+}
+
+function closeSheet() { $('#overlay').classList.remove('show'); }
+$('#overlay').addEventListener('click', e => { if (e.target.id === 'overlay') closeSheet(); });
+
+function openDay(iso) {
+  const claim = STATE.claims[iso];
+  const sheet = $('#sheet');
+  const blocked = (STATE.config.blocked || []).includes(iso);
+  if (!claim) {
+    sheet.innerHTML =
+      '<h3>Claim this day</h3><p class="date">' + fmtDate(iso) + '</p>' +
+      '<label>Your name</label><input id="f-name" autocomplete="name" placeholder="e.g. Aunt Maya">' +
+      '<label>Email (for a reminder the day before)</label><input id="f-email" type="email" autocomplete="email" placeholder="you@example.com">' +
+      '<label>What are you bringing? (optional, only we see this)</label><input id="f-meal" placeholder="e.g. Chicken soup + bread, or DoorDash gift card">' +
+      '<label>Note (optional)</label><textarea id="f-note" placeholder="Drop-off time, reheating instructions, anything"></textarea>' +
+      '<div class="err" id="f-err"></div>' +
+      '<button class="btn" id="f-save">Sign me up</button>' +
+      '<button class="btn ghost" onclick="closeSheet()">Cancel</button>' +
+      (ADMIN ? '<button class="btn danger" id="f-block">' + (blocked ? 'Unblock this day' : 'Block this day (not needed)') + '</button>' : '');
+    $('#f-save').onclick = async () => {
+      const name = $('#f-name').value.trim();
+      const email = $('#f-email').value.trim();
+      if (!name) { showErr('Please add your name.'); return; }
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { showErr('Please add a valid email so we can send the reminder.'); return; }
+      await post('/api/claim', { date: iso, name, email, meal: $('#f-meal').value.trim(), note: $('#f-note').value.trim(), token: myToken() });
+    };
+    if (ADMIN) $('#f-block').onclick = () => post('/api/block', { date: iso, blocked: !blocked, admin: ADMIN });
+  } else {
+    const mine = !!claim.mine;
+    sheet.innerHTML =
+      '<h3></h3><p class="date">' + fmtDate(iso) + '</p>' +
+      '<div class="detail">' +
+      ((ADMIN || mine) && claim.email ? '<div class="k">Email</div><div id="d-email"></div>' : '') +
+      ((ADMIN || mine) && claim.meal ? '<div class="k">Bringing</div><div id="d-meal"></div>' : '') +
+      ((ADMIN || mine) && claim.note ? '<div class="k">Note</div><div id="d-note"></div>' : '') +
+      '</div>' +
+      ((mine || ADMIN) ? '<button class="btn danger" id="f-remove">Remove this signup</button>' : '') +
+      '<button class="btn ghost" onclick="closeSheet()">Close</button>';
+    sheet.querySelector('h3').textContent = (ADMIN || mine) ? claim.name + ' has this day' : 'This day is taken';
+    if ((ADMIN || mine) && claim.email) $('#d-email').textContent = claim.email;
+    if ((ADMIN || mine) && claim.meal) $('#d-meal').textContent = claim.meal;
+    if ((ADMIN || mine) && claim.note) $('#d-note').textContent = claim.note;
+    const rm = $('#f-remove');
+    if (rm) rm.onclick = () => post('/api/unclaim', { date: iso, token: myToken(), admin: ADMIN });
+  }
+  $('#overlay').classList.add('show');
+  const first = sheet.querySelector('input');
+  if (first) setTimeout(() => first.focus(), 60);
+}
+
+function showErr(msg) { const e = $('#f-err'); if (e) { e.textContent = msg; e.style.display = 'block'; } }
+
+async function post(url, body) {
+  const btns = document.querySelectorAll('.sheet .btn');
+  btns.forEach(b => b.disabled = true);
+  try {
+    const r = await fetch(url, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) });
+    const data = await r.json();
+    if (!r.ok) { showErr(data.error || 'Something went wrong — try again.'); btns.forEach(b => b.disabled = false); return; }
+    STATE = data;
+    closeSheet();
+    render();
+  } catch (e) {
+    showErr('Network hiccup — try again.');
+    btns.forEach(b => b.disabled = false);
+  }
+}
+
+load().catch(() => { $('#cal').innerHTML = '<div class="loading">Could not load the calendar. Refresh to try again.</div>'; });
+</script>
+</body>
+</html>
