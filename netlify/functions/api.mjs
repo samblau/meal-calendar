@@ -8,7 +8,7 @@ const CONFIG = {
   infoHtml:
     "<b>Drop-off:</b> 5:30–6:30pm. Text Sam when you're on your way and leave it at the front door — no need to come in.<br>" +
     "<b>Please note:</b> no peanuts, no crab. Everything else is welcome.<br>" +
-    "We'll email you a reminder the evening before and the morning of.",
+    "We'll email you a reminder the evening before.",
   start: "2026-12-19",
   end: "2027-01-31",
 };
