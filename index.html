@@ -111,7 +111,11 @@ function render() {
 
   const start = new Date(c.start + 'T12:00:00');
   const end = new Date(c.end + 'T12:00:00');
-  const todayIso = isoOf(new Date().getFullYear(), new Date().getMonth(), new Date().getDate());
+  // Today/hour in Pacific (the family's timezone); same-day signups close at noon.
+  const ptParts = new Intl.DateTimeFormat('en-CA', { timeZone:'America/Los_Angeles', year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', hour12:false }).formatToParts(new Date());
+  const ptGet = t => ptParts.find(p => p.type === t).value;
+  const todayIso = ptGet('year') + '-' + ptGet('month') + '-' + ptGet('day');
+  const ptHour = Number(ptGet('hour')) % 24;
   const cal = $('#cal');
   cal.innerHTML = '';
 
@@ -135,15 +139,17 @@ function render() {
       const inRange = iso >= c.start && iso <= c.end;
       const blocked = (c.blocked || []).includes(iso);
       const past = iso < todayIso;
+      const closedToday = iso === todayIso && ptHour >= 12;
       let cls = 'day';
       if (claim) cls += ' claimed';
-      else if (inRange && !blocked && !past) cls += ' open';
+      else if (inRange && !blocked && !past && !closedToday) cls += ' open';
       else cls += ' off';
       if (iso === todayIso) cls += ' today';
       cell.className = cls;
       let inner = '<div class="num">' + d + '</div>';
       if (claim) inner += ADMIN ? '<div class="who"></div><div class="what"></div>' : '<div class="who">Taken</div>';
       else if (cls.includes('open')) inner += '<div class="open-label">Open</div>';
+      else if (closedToday && inRange && !blocked) inner += '<div class="open-label">Closed</div>';
       cell.innerHTML = inner;
       if (claim && ADMIN) {
         cell.querySelector('.who').textContent = claim.name;
