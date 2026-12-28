@@ -8,12 +8,22 @@ const CONFIG = {
   infoHtml:
     "<b>Drop-off:</b> 5:30–6:30pm. Text Sam when you're on your way and leave it at the front door — no need to come in.<br>" +
     "<b>Please note:</b> no peanuts, no crab. Everything else is welcome.<br>" +
-    "We'll email you a reminder the evening before.",
+        "We'll email you a reminder the evening before. Same-day signups close at noon.",
   start: "2026-12-19",
   end: "2027-01-31",
 };
 
 const store = () => getStore({ name: "meals", consistency: "strong" });
+
+// Current date/hour in the family's timezone (Pacific), for the noon cutoff.
+function pacificNow() {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Los_Angeles",
+    year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hour12: false,
+  }).formatToParts(new Date());
+  const get = (t) => parts.find((p) => p.type === t).value;
+  return { date: `${get("year")}-${get("month")}-${get("day")}`, hour: Number(get("hour")) % 24 };
+}
 
 async function readAll() {
   const s = store();
@@ -65,6 +75,9 @@ export default async (req) => {
       if (!name) return json({ error: "Please add your name." }, 400);
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))
         return json({ error: "Please add a valid email so we can send the reminder." }, 400);
+      const now = pacificNow();
+      if (!admin && (date < now.date || (date === now.date && now.hour >= 12)))
+        return json({ error: "That day's already closed — same-day signups close at noon. Pick another day?" }, 409);
       if (data.blocked.includes(date)) return json({ error: "That day isn't needed — pick another." }, 409);
       if (data.claims[date]) return json({ error: "Someone just took that day — pick another." }, 409);
       data.claims[date] = {
