@@ -144,12 +144,11 @@ function render() {
       if (claim) cls += ' claimed';
       else if (inRange && !blocked && !past && !closedToday) cls += ' open';
       else cls += ' off';
-      if (iso === todayIso) cls += ' today';
+      if (iso === todayIso && !closedToday) cls += ' today';
       cell.className = cls;
       let inner = '<div class="num">' + d + '</div>';
       if (claim) inner += ADMIN ? '<div class="who"></div><div class="what"></div>' : '<div class="who">Taken</div>';
       else if (cls.includes('open')) inner += '<div class="open-label">Open</div>';
-      else if (closedToday && inRange && !blocked) inner += '<div class="open-label">Closed</div>';
       cell.innerHTML = inner;
       if (claim && ADMIN) {
         cell.querySelector('.who').textContent = claim.name;
